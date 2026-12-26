@@ -20,6 +20,20 @@ const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 1000;
 const TIMEOUT_MS = 30_000;
 
+// The payment status our API sends with each HTTP status.
+const PAYMENT_STATUS: Record<number, string> = { 200: 'paid', 202: 'pending', 402: 'failed' };
+
+// Proxies and hosting platforms use these HTTP statuses too, so also check the body.
+const readPaymentId = async (response: Response) => {
+  const expected = PAYMENT_STATUS[response.status];
+  if (!expected) throw new Error(`Checkout replied ${response.status}`);
+  const { paymentId, status } = (await response.json()) as Record<string, unknown>;
+  if (typeof paymentId !== 'string' || !paymentId || status !== expected) {
+    throw new Error(`Checkout replied ${response.status} without a ${expected} payment`);
+  }
+  return paymentId;
+};
+
 export const createCheckout = ({
   fetch,
   getStorage,
@@ -41,8 +55,8 @@ export const createCheckout = ({
       storage.removeItem(UNSETTLED_PAYMENT);
     });
 
-  // Only 200 and 402 say how the payment ended, so only they drop the key. Any other
-  // reply, even a 4xx, says nothing about an earlier attempt that may have charged.
+  // Only our API's 200 and 402 say how the payment ended, so only they drop the key. Any
+  // other reply, even a 4xx, says nothing about an earlier attempt that may have charged.
   const send = async (key: string): Promise<PayResult | undefined> => {
     try {
       const response = await fetch('/api/v2/checkout', {
@@ -50,17 +64,15 @@ export const createCheckout = ({
         headers: { 'Idempotency-Key': key },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      if (response.status === 402) {
+      const paymentId = await readPaymentId(response);
+      if (response.status === 202) {
+        tryStorage((storage) => storage.setItem(UNSETTLED_PAYMENT, paymentId));
+      } else {
         forgetKey();
-        return { kind: 'declined' };
       }
-      if (response.status !== 200 && response.status !== 202) {
-        throw new Error(`Checkout replied ${response.status}`);
-      }
-      const { paymentId } = (await response.json()) as { paymentId: string };
-      if (response.status === 200) forgetKey();
-      else tryStorage((storage) => storage.setItem(UNSETTLED_PAYMENT, paymentId));
-      return { kind: 'accepted', paymentId };
+      return response.status === 402
+        ? { kind: 'declined' }
+        : { kind: 'accepted', paymentId };
     } catch (cause) {
       console.error(cause);
       return undefined;
