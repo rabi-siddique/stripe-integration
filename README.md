@@ -76,4 +76,5 @@ See also the [who handles what](docs/who-handles-what.md) and the [database sche
 | `yarn typecheck` / `yarn build` | Check types / build the frontend |
 | `yarn db:generate` | Create a migration after editing `apps/api/src/schema.ts` |
 | `yarn db:migrate` | Apply migrations |
+| `yarn demo:double-charge` | Show a retried `POST /api/v2/checkout` charging twice (real Stripe test charges) |
 | `yarn db:up` / `yarn db:down` | Start / stop Postgres (data is kept) |

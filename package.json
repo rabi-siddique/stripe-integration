@@ -17,6 +17,7 @@
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:generate": "yarn workspace @app/api db:generate",
-    "db:migrate": "yarn workspace @app/api db:migrate"
+    "db:migrate": "yarn workspace @app/api db:migrate",
+    "demo:double-charge": "yarn workspace @app/api demo:double-charge"
   }
 }
