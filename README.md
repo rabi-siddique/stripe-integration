@@ -65,7 +65,7 @@ sequenceDiagram
 - Every call to `POST /api/v1/checkout` creates a new payment, so a second tab or a retry creates another one.
 - Cancelling leaves the payment `pending` until Stripe expires the session (24 hours by default).
 
-See also the [database schema](docs/diagrams/db-schema.md).
+See also the [who handles what](docs/who-handles-what.md) and the [database schema](docs/diagrams/db-schema.md).
 
 ## Commands
 
