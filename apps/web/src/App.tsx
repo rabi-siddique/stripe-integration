@@ -31,7 +31,7 @@ const PayButton = () => {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch('/api/checkout', { method: 'POST' });
+      const response = await fetch('/api/v1/checkout', { method: 'POST' });
       if (!response.ok) throw new Error(`Checkout failed: ${response.status}`);
       const { url } = (await response.json()) as { url: string };
       window.location.assign(url);

@@ -45,7 +45,7 @@ export const createApp = ({ db, stripe, webUrl, webhookSecret }: AppDeps) => {
 
   app.get('/api/health', (c) => c.json({ ok: true }));
 
-  app.post('/api/checkout', async (c) => {
+  app.post('/api/v1/checkout', async (c) => {
     const [payment] = await db
       .insert(payments)
       .values({ amount: PRODUCT.amount, currency: PRODUCT.currency })

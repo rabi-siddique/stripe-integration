@@ -30,7 +30,7 @@ Pay with card `4242 4242 4242 4242`, any future expiry date and any CVC.
 
 ## How it works
 
-`POST /api/checkout` does not charge anyone. It creates a Stripe checkout page and returns its link. Stripe charges the card when the user pays on that page, then tells the API through a webhook.
+`POST /api/v1/checkout` does not charge anyone. It creates a Stripe checkout page and returns its link. Stripe charges the card when the user pays on that page, then tells the API through a webhook.
 
 ```mermaid
 sequenceDiagram
@@ -41,7 +41,7 @@ sequenceDiagram
     participant Stripe
 
     User->>Web: Click Pay
-    Web->>API: POST /api/checkout
+    Web->>API: POST /api/v1/checkout
     API->>DB: Insert pending payment
     API->>Stripe: Create checkout session
     Stripe-->>API: Session id and URL
@@ -62,7 +62,7 @@ sequenceDiagram
 
 ### Current limits
 
-- Every call to `POST /api/checkout` creates a new payment, so a second tab or a retry creates another one.
+- Every call to `POST /api/v1/checkout` creates a new payment, so a second tab or a retry creates another one.
 - Cancelling leaves the payment `pending` until Stripe expires the session (24 hours by default).
 
 See also the [database schema](docs/diagrams/db-schema.md).

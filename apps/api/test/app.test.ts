@@ -14,7 +14,7 @@ const stripe = new Stripe('sk_test_fake');
 const createSession = vi.spyOn(stripe.checkout.sessions, 'create');
 const app = createApp({ db, stripe, webhookSecret, webUrl: 'http://web.test' });
 
-const checkout = () => app.request('/api/checkout', { method: 'POST' });
+const checkout = () => app.request('/api/v1/checkout', { method: 'POST' });
 
 const sendWebhook = (type: string, session: object, secret = webhookSecret) => {
   const payload = JSON.stringify({
