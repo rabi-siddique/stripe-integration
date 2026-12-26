@@ -12,12 +12,13 @@ The client sends one header and no body:
 Idempotency-Key: 1f0c2c0e-6d0c-4b43-9a57-1f3f0c1b7a52
 ```
 
-The frontend creates the key in [`checkout.ts`](../apps/web/src/checkout.ts) and keeps it in `sessionStorage` until the payment is paid or declined. That way a page refresh in the middle of a payment reuses it.
+The frontend creates the key in [`checkout.ts`](../apps/web/src/checkout.ts) and keeps it in `sessionStorage` until the payment is paid or declined. That way a page refresh in the middle of a payment reuses it. If the key can't be saved, the frontend doesn't send the payment.
 
 | Situation | Key |
 |---|---|
 | New purchase | New |
-| No reply, 409 or 502, so the client retries | **Same** |
+| No reply, or any reply except 200 and 402 | **Same**. Even a 404 or 429 says nothing about an earlier attempt that may have charged. |
+| 202, then the status page sees it paid or failed | New for the next purchase |
 | Card declined, and the user tries again | New, because the old key keeps returning the decline |
 
 ## Replies
@@ -26,7 +27,7 @@ The frontend creates the key in [`checkout.ts`](../apps/web/src/checkout.ts) and
 |---|---|---|
 | 200 | Paid | Done |
 | 202 | Not settled yet | Check `GET /api/payments/:id` later |
-| 400 | Key missing or too long | Fix the request |
+| 400 | Key missing or too long. A bug in the client. | Keep the key |
 | 402 | Card declined | Start again with a new key |
 | 409 | The same purchase is being charged right now | Retry with the same key after `Retry-After` seconds |
 | 502 | We don't know if the charge worked | Retry with the same key |
@@ -63,4 +64,4 @@ With one product and one test card, the user has nothing to choose.
 - **Two tabs:** each creates its own key, so they count as two purchases. This needs order IDs.
 - **Same key, different request:** should be rejected once the request has a body.
 - **Keys per user:** keys should be unique per user once there are accounts.
-- **A crash before charging, with no retry:** the payment stays `pending`. No money was taken, but a real app would run a cleanup job.
+- **Payments stuck on `pending`:** this happens if the server crashes before charging and nobody retries, or if Stripe never settles an unclear result. A real app would run a job that checks old `pending` payments with Stripe.
