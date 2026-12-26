@@ -1,14 +1,66 @@
-# Why v2 checkout takes nothing from the frontend
+# v2 checkout
 
-`POST /api/v2/checkout` has no request body. The $100 price and the test card are fixed in [`direct-charge.ts`](../apps/api/src/direct-charge.ts).
+`POST /api/v2/checkout` charges $100 to Stripe's test card right away, with no payment page. It exists to test how to avoid double charges.
 
-That's fine for now: v2 exists to test double charges, and with one product and one test card there is nothing for the user to choose.
+It is off by default. To use it, set `ENABLE_DIRECT_CHARGE=true` in `.env`, with a Stripe test key.
+
+## Request
+
+The client sends one header and no body:
+
+```
+Idempotency-Key: 1f0c2c0e-6d0c-4b43-9a57-1f3f0c1b7a52
+```
+
+The client creates the key, for example with `crypto.randomUUID()`.
+
+| Situation | Key |
+|---|---|
+| New purchase | New |
+| No reply, 409 or 502, so the client retries | **Same** |
+| Card declined, and the user tries again | New, because the old key keeps returning the decline |
+
+## Replies
+
+| Status | Meaning | What the client should do |
+|---|---|---|
+| 200 | Paid | Done |
+| 202 | Not settled yet | Check `GET /api/payments/:id` later |
+| 400 | Key missing or too long | Fix the request |
+| 402 | Card declined | Start again with a new key |
+| 409 | The same purchase is being charged right now | Retry with the same key after `Retry-After` seconds |
+| 502 | We don't know if the charge worked | Retry with the same key |
+
+## How one purchase is charged once
+
+```mermaid
+flowchart TD
+    A[Request with key] --> B[Insert payment, unless the key exists]
+    B --> C{Payment status?}
+    C -->|paid or failed| D[Return the saved result]
+    C -->|pending, under 23 hours old| E[Charge, with our payment ID as Stripe's key]
+    C -->|pending, older| F[Return 202, don't charge]
+    E --> G[Save and return the result]
+```
+
+- **Several servers:** a unique constraint in Postgres lets only one request create the payment.
+- **A crash after charging:** the payment is still `pending`, so a retry calls Stripe again. Stripe sees the same key and returns the first charge instead of making another.
+- **Nobody retries:** the `payment_intent` webhook settles the payment.
+- **Why 23 hours:** Stripe may forget a key after 24 hours, and would then charge again.
+
+## Fixed in the backend for now
+
+With one product and one test card, the user has nothing to choose.
 
 | Detail | Now | In a real app |
 |---|---|---|
-| Product | Fixed in the backend | Sent by the frontend |
-| Price | Fixed in the backend | Still looked up by the backend. A user could edit a price sent by the frontend. |
+| Product | Fixed | Sent by the frontend |
+| Price | Fixed | Still looked up by the backend. A user could edit a price sent by the frontend. |
 | Card | Stripe's test card, `pm_card_visa` | The frontend sends a Stripe ID for a saved card, and the backend checks who owns it. Never the card number. |
-| Idempotency key | Not used yet, so a retry charges again | Sent by the frontend, with the same value on every retry |
 
-The idempotency key is the one detail the experiment will need. Without it, a retry looks the same as a new purchase.
+## Not covered yet
+
+- **Two tabs:** each creates its own key, so they count as two purchases. This needs order IDs.
+- **Same key, different request:** should be rejected once the request has a body.
+- **Keys per user:** keys should be unique per user once there are accounts.
+- **A crash before charging, with no retry:** the payment stays `pending`. No money was taken, but a real app would run a cleanup job.
