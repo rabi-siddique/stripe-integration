@@ -8,6 +8,13 @@
       "when": 1798300485015,
       "tag": "0000_chief_mongoose",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798306941578,
+      "tag": "0001_payment_idempotency_key",
+      "breakpoints": true
     }
   ]
 }

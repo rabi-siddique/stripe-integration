@@ -10,12 +10,13 @@ erDiagram
         text currency "e.g. usd"
         payment_status status "defaults to pending"
         text stripe_session_id UK "nullable, set once Stripe creates the session"
+        text idempotency_key UK "nullable, sent by the client, v2 only"
         timestamptz created_at "defaults to now"
         timestamptz updated_at "set by the API on every update"
     }
 ```
 
-All columns are required except `stripe_session_id`.
+All columns are required except `stripe_session_id` (v1 only) and `idempotency_key` (v2 only).
 
 ## `payment_status` values
 

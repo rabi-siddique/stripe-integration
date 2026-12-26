@@ -14,6 +14,8 @@ export const payments = pgTable('payments', {
   currency: text().notNull(),
   status: paymentStatus().notNull().default('pending'),
   stripeSessionId: text('stripe_session_id').unique(),
+  // Sent by the client, the same on every retry of one purchase. v1 has none.
+  idempotencyKey: text('idempotency_key').unique(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()
