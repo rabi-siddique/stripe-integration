@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, type SQL } from 'drizzle-orm';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { Hono } from 'hono';
 import type Stripe from 'stripe';
@@ -21,23 +21,42 @@ const PRODUCT = { name: 'Test product', amount: 2000, currency: 'usd' };
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 
+type Outcome = { payment: SQL; status: FinalStatus };
+
 const getSessionOutcome = (
-  event: Stripe.Event,
-): { sessionId: string; status: FinalStatus } | undefined => {
+  session: Stripe.Checkout.Session,
+  status: FinalStatus,
+): Outcome => ({ payment: eq(payments.stripeSessionId, session.id), status });
+
+// Matched by our own id: if Stripe's reply was lost, we never learned the intent id.
+const getIntentOutcome = (
+  intent: Stripe.PaymentIntent,
+  status: FinalStatus,
+): Outcome | undefined => {
+  const { paymentId } = intent.metadata;
+  return paymentId && new RegExp(`^${UUID}$`).test(paymentId)
+    ? { payment: eq(payments.id, paymentId), status }
+    : undefined;
+};
+
+const getOutcome = (event: Stripe.Event): Outcome | undefined => {
   switch (event.type) {
-    case 'checkout.session.completed': {
-      const session = event.data.object;
+    case 'checkout.session.completed':
       // Delayed methods (e.g. bank debits) complete checkout while still unpaid.
-      return session.payment_status === 'paid'
-        ? { sessionId: session.id, status: 'paid' }
+      return event.data.object.payment_status === 'paid'
+        ? getSessionOutcome(event.data.object, 'paid')
         : undefined;
-    }
     case 'checkout.session.async_payment_succeeded':
-      return { sessionId: event.data.object.id, status: 'paid' };
+      return getSessionOutcome(event.data.object, 'paid');
     case 'checkout.session.async_payment_failed':
-      return { sessionId: event.data.object.id, status: 'failed' };
+      return getSessionOutcome(event.data.object, 'failed');
     case 'checkout.session.expired':
-      return { sessionId: event.data.object.id, status: 'expired' };
+      return getSessionOutcome(event.data.object, 'expired');
+    // v2 only: v1 sets no metadata on its intents, so they are ignored here.
+    case 'payment_intent.succeeded':
+      return getIntentOutcome(event.data.object, 'paid');
+    case 'payment_intent.payment_failed':
+      return getIntentOutcome(event.data.object, 'failed');
     default:
       return undefined;
   }
@@ -124,18 +143,13 @@ export const createApp = ({
       return c.json({ error: 'Invalid signature' }, 400);
     }
 
-    const outcome = getSessionOutcome(event);
+    const outcome = getOutcome(event);
     if (outcome) {
       // Only pending rows change, so repeated or late events are harmless.
       await db
         .update(payments)
         .set({ status: outcome.status })
-        .where(
-          and(
-            eq(payments.stripeSessionId, outcome.sessionId),
-            eq(payments.status, 'pending'),
-          ),
-        );
+        .where(and(outcome.payment, eq(payments.status, 'pending')));
     }
     return c.json({ received: true });
   });

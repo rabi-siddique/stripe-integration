@@ -21,7 +21,7 @@ Forward Stripe's webhooks to your machine, and copy the `whsec_...` it prints in
 ```sh
 stripe login
 stripe listen \
-  --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired \
+  --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired,payment_intent.succeeded,payment_intent.payment_failed \
   --forward-to localhost:3000/api/webhooks/stripe
 ```
 

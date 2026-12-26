@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import Stripe from 'stripe';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/create-app.js';
 import { payments } from '../src/schema.js';
 
@@ -75,6 +75,56 @@ it('leaves the payment pending when the charge result is unknown', async () => {
 
   expect((await pay()).status).toBe(502);
   expect(await getStatuses()).toEqual(['pending']);
+});
+
+describe('webhook after an unknown charge result', () => {
+  // Stripe echoes back whatever metadata the API sent with the charge.
+  const payWithUnknownResult = async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    charge.mockRejectedValue(
+      new Stripe.errors.StripeConnectionError({ type: 'api_error', message: 'Timeout' }),
+    );
+    await pay();
+    return charge.mock.calls[0][0].metadata;
+  };
+
+  const sendWebhook = (type: string, metadata: unknown) => {
+    const payload = JSON.stringify({
+      id: 'evt_1',
+      object: 'event',
+      type,
+      data: { object: { id: 'pi_1', metadata } },
+    });
+    const signature = stripe.webhooks.generateTestHeaderString({
+      payload,
+      secret: deps.webhookSecret,
+    });
+    return app.request('/api/webhooks/stripe', {
+      method: 'POST',
+      headers: { 'stripe-signature': signature },
+      body: payload,
+    });
+  };
+
+  it.each([
+    ['payment_intent.succeeded', 'paid'],
+    ['payment_intent.payment_failed', 'failed'],
+  ])('%s marks the payment %s', async (type, expected) => {
+    const metadata = await payWithUnknownResult();
+
+    expect((await sendWebhook(type, metadata)).status).toBe(200);
+    expect(await getStatuses()).toEqual([expected]);
+  });
+
+  it.each([{}, { paymentId: 'not-ours' }])(
+    'ignores a charge we did not create: %o',
+    async (metadata) => {
+      await payWithUnknownResult();
+
+      expect((await sendWebhook('payment_intent.succeeded', metadata)).status).toBe(200);
+      expect(await getStatuses()).toEqual(['pending']);
+    },
+  );
 });
 
 it('does not exist unless enabled', async () => {

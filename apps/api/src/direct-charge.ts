@@ -38,7 +38,8 @@ export const createDirectCharge = ({ db, stripe }: DirectChargeDeps) => {
         await setStatus('failed');
         return c.json({ error: 'Card declined', paymentId: payment.id }, 402);
       }
-      // The card may have been charged (e.g. a timeout), so leave it pending.
+      // The card may have been charged (e.g. a timeout), so leave it pending
+      // for the payment_intent webhook to settle.
       console.error('Charge result unknown', error);
       return c.json({ error: 'Charge result unknown', paymentId: payment.id }, 502);
     }
