@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.yarn/*
+!.yarn/patches
+!.yarn/releases
+.vercel/
+*.tsbuildinfo
+.DS_Store
