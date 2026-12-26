@@ -16,6 +16,15 @@ const PayButton = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  // Browser Back from Stripe can restore this page as it was, still loading.
+  useEffect(() => {
+    const reset = (event: PageTransitionEvent) => {
+      if (event.persisted) setLoading(false);
+    };
+    window.addEventListener('pageshow', reset);
+    return () => window.removeEventListener('pageshow', reset);
+  }, []);
+
   const pay = async () => {
     setLoading(true);
     setError('');
