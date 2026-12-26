@@ -15,6 +15,25 @@ const app = createApp({ ...deps, directChargeEnabled: true });
 
 const pay = () => app.request('/api/v2/checkout', { method: 'POST' });
 
+// The API finishes its work, but the client never hears back the first time.
+const loseFirstReply = (send: typeof pay) => {
+  let lost = false;
+  return async () => {
+    const reply = await send();
+    if (lost) return reply;
+    lost = true;
+    throw new TypeError('fetch failed');
+  };
+};
+
+const retryOnNoReply = async (send: () => Promise<Response>) => {
+  try {
+    return await send();
+  } catch {
+    return send();
+  }
+};
+
 const getStatuses = async () =>
   (await db.select().from(payments)).map(({ status }) => status);
 
@@ -29,10 +48,12 @@ beforeEach(async () => {
   >);
 });
 
-it('KNOWN PROBLEM: charges again when the same purchase is retried', async () => {
-  expect((await pay()).status).toBe(200);
-  expect((await pay()).status).toBe(200);
+it('KNOWN PROBLEM: charges twice when a lost reply makes the client retry', async () => {
+  const response = await retryOnNoReply(loseFirstReply(pay));
 
+  // The client sees a single success...
+  expect(response.status).toBe(200);
+  // ...but one purchase was charged twice.
   expect(charge).toHaveBeenCalledTimes(2);
   expect(await getStatuses()).toEqual(['paid', 'paid']);
 });
