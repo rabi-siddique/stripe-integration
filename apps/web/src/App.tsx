@@ -7,12 +7,22 @@ const MAX_POLLS = 15;
 
 const TEST_CARD_NUMBER = '4242 4242 4242 4242';
 
-const STATUS_TEXT: Record<PaymentStatus, string> = {
-  pending: 'Waiting for Stripe to confirm the payment…',
+type PaymentResultState = PaymentStatus | 'checking' | 'unreachable' | 'notFound';
+
+const RESULT_TEXT: Record<PaymentResultState, string> = {
+  checking: 'Checking your payment…',
+  // Some payment methods take days, so waiting longer here would not help.
+  pending:
+    'Your payment is not confirmed yet. Some payment methods take a few days. ' +
+    'You can close this page and check again later.',
   paid: 'Payment received. Thank you!',
   failed: 'The payment failed.',
   expired: 'The checkout expired.',
+  unreachable: 'Could not load the payment status.',
+  notFound: 'We could not find this payment.',
 };
+
+const CAN_CHANGE = new Set<PaymentResultState>(['pending', 'unreachable']);
 
 const PayButton = () => {
   const [loading, setLoading] = useState(false);
@@ -79,41 +89,57 @@ const TestCard = () => {
 
 // The redirect back proves nothing, so show the status the webhook recorded.
 const PaymentResult = ({ paymentId }: { paymentId: string }) => {
-  const [message, setMessage] = useState(STATUS_TEXT.pending);
+  const [result, setResult] = useState<PaymentResultState>('checking');
+  const [round, setRound] = useState(1);
 
   useEffect(() => {
     let stopped = false;
     let timer: number | undefined;
 
-    const poll = async (attempt: number) => {
+    const checkOnce = async (): Promise<PaymentResultState> => {
       try {
         const response = await fetch(`/api/payments/${encodeURIComponent(paymentId)}`);
+        if (response.status === 404) return 'notFound';
         if (!response.ok) throw new Error(`Lookup failed: ${response.status}`);
         const { status } = (await response.json()) as { status: PaymentStatus };
-        if (stopped) return;
-        if (status !== 'pending') {
-          setMessage(STATUS_TEXT[status]);
-        } else if (attempt < MAX_POLLS) {
-          timer = window.setTimeout(() => poll(attempt + 1), POLL_INTERVAL_MS);
-        } else {
-          setMessage('Still not confirmed. Is `stripe listen` running?');
-        }
+        return status;
       } catch (cause) {
         console.error(cause);
-        if (!stopped) setMessage('Could not load the payment status.');
+        return 'unreachable';
       }
     };
 
+    const poll = async (attempt: number) => {
+      const latest = await checkOnce();
+      if (stopped) return;
+      if (CAN_CHANGE.has(latest) && attempt < MAX_POLLS) {
+        timer = window.setTimeout(() => poll(attempt + 1), POLL_INTERVAL_MS);
+      } else {
+        setResult(latest);
+      }
+    };
+
+    setResult('checking');
     void poll(1);
     return () => {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [paymentId]);
+  }, [paymentId, round]);
 
   return (
     <>
-      <p role="status">{message}</p>
+      <p role="status">{RESULT_TEXT[result]}</p>
+      {CAN_CHANGE.has(result) && (
+        <p>
+          <button onClick={() => setRound(round + 1)}>Check again</button>
+        </p>
+      )}
+      {import.meta.env.DEV && result === 'pending' && (
+        <p>
+          Dev hint: is <code>stripe listen</code> running?
+        </p>
+      )}
       <a href="/">Back</a>
     </>
   );
