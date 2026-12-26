@@ -7,6 +7,12 @@ import Stripe from 'stripe';
 import { createApp } from './create-app.js';
 import { requireEnv } from './require-env.js';
 
+const stripeKey = requireEnv(process.env, 'STRIPE_SECRET_KEY');
+const directChargeEnabled = process.env.ENABLE_DIRECT_CHARGE === 'true';
+if (directChargeEnabled && !/^(sk|rk)_test_/.test(stripeKey)) {
+  throw new Error('ENABLE_DIRECT_CHARGE only works with a Stripe test key');
+}
+
 const pool = new Pool({ connectionString: requireEnv(process.env, 'DATABASE_URL') });
 // Without a listener, a dropped idle connection would crash the process.
 pool.on('error', (error) => console.error('Idle Postgres connection failed', error));
@@ -16,9 +22,10 @@ app.route(
   '/',
   createApp({
     db: drizzle(pool),
-    stripe: new Stripe(requireEnv(process.env, 'STRIPE_SECRET_KEY')),
+    stripe: new Stripe(stripeKey),
     webUrl: requireEnv(process.env, 'WEB_URL'),
     webhookSecret: requireEnv(process.env, 'STRIPE_WEBHOOK_SECRET'),
+    directChargeEnabled,
   }),
 );
 

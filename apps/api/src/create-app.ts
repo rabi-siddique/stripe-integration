@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import { Hono } from 'hono';
 import type Stripe from 'stripe';
+import { createDirectCharge } from './direct-charge.js';
 import { payments } from './schema.js';
 
 type AppDeps = {
@@ -9,6 +10,8 @@ type AppDeps = {
   stripe: Stripe;
   webUrl: string;
   webhookSecret: string;
+  // Charges without asking for a card, so it must be turned on explicitly.
+  directChargeEnabled?: boolean;
 };
 
 type FinalStatus = Exclude<typeof payments.$inferSelect.status, 'pending'>;
@@ -40,8 +43,16 @@ const getSessionOutcome = (
   }
 };
 
-export const createApp = ({ db, stripe, webUrl, webhookSecret }: AppDeps) => {
+export const createApp = ({
+  db,
+  stripe,
+  webUrl,
+  webhookSecret,
+  directChargeEnabled = false,
+}: AppDeps) => {
   const app = new Hono();
+
+  if (directChargeEnabled) app.route('/', createDirectCharge({ db, stripe }));
 
   app.get('/api/health', (c) => c.json({ ok: true }));
 
