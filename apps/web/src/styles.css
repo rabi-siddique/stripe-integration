@@ -19,12 +19,3 @@ button {
 button:disabled {
   cursor: wait;
 }
-
-.test-card {
-  margin-top: 2rem;
-  font-size: 0.875rem;
-}
-
-.test-card button {
-  padding: 0.25rem 0.75rem;
-}

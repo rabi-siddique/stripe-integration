@@ -2,7 +2,7 @@
 
 `POST /api/v2/checkout` charges $100 to Stripe's test card right away, with no payment page. It exists to test how to avoid double charges.
 
-It is off by default. To use it, set `ENABLE_DIRECT_CHARGE=true` in `.env`, with a Stripe test key.
+The Pay button uses it. It is off unless `ENABLE_DIRECT_CHARGE=true` is set in `.env`, and only works with a Stripe test key.
 
 ## Request
 
@@ -12,7 +12,7 @@ The client sends one header and no body:
 Idempotency-Key: 1f0c2c0e-6d0c-4b43-9a57-1f3f0c1b7a52
 ```
 
-The client creates the key, for example with `crypto.randomUUID()`.
+The frontend creates the key in [`checkout.ts`](../apps/web/src/checkout.ts) and keeps it in `sessionStorage` until the payment is paid or declined. That way a page refresh in the middle of a payment reuses it.
 
 | Situation | Key |
 |---|---|
