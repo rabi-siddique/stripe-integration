@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
+import { createCheckout } from './checkout';
 
 type PaymentStatus = 'pending' | 'paid' | 'failed' | 'expired';
 
 const POLL_INTERVAL_MS = 1000;
 const MAX_POLLS = 15;
-
-const TEST_CARD_NUMBER = '4242 4242 4242 4242';
 
 type PaymentResultState = PaymentStatus | 'checking' | 'unreachable' | 'notFound';
 
@@ -24,11 +23,26 @@ const RESULT_TEXT: Record<PaymentResultState, string> = {
 
 const CAN_CHANGE = new Set<PaymentResultState>(['pending', 'unreachable']);
 
+const checkout = createCheckout({
+  fetch: window.fetch.bind(window),
+  storage: window.sessionStorage,
+  createKey: () => crypto.randomUUID(),
+  sleep: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
+});
+
+const ERROR_TEXT = {
+  declined: 'Your card was declined. You can try again.',
+  unknown:
+    'We could not confirm the payment. Press Pay again to check. ' +
+    'You will not be charged twice.',
+  rejected: 'Could not start the payment.',
+};
+
 const PayButton = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Browser Back from Stripe can restore this page as it was, still loading.
+  // Browser Back can restore this page as it was, still loading.
   useEffect(() => {
     const reset = (event: PageTransitionEvent) => {
       if (event.persisted) setLoading(false);
@@ -40,54 +54,27 @@ const PayButton = () => {
   const pay = async () => {
     setLoading(true);
     setError('');
-    try {
-      const response = await fetch('/api/v1/checkout', { method: 'POST' });
-      if (!response.ok) throw new Error(`Checkout failed: ${response.status}`);
-      const { url } = (await response.json()) as { url: string };
-      window.location.assign(url);
-    } catch (cause) {
-      console.error(cause);
-      setError('Could not start the payment. Please try again.');
-      setLoading(false);
+    const result = await checkout();
+    if (result.kind === 'accepted') {
+      window.location.assign(`/?payment=${result.paymentId}`);
+      return;
     }
+    setError(ERROR_TEXT[result.kind]);
+    setLoading(false);
   };
 
   return (
     <>
+      {/* Charges right away, so show the price. Set by PRICE in the API. */}
       <button onClick={pay} disabled={loading}>
-        {loading ? 'Redirecting…' : 'Pay'}
+        {loading ? 'Paying…' : 'Pay $100'}
       </button>
       {error && <p role="alert">{error}</p>}
     </>
   );
 };
 
-// Stripe's page is another site, so we can't fill its form, only help with pasting.
-const TestCard = () => {
-  const [copyLabel, setCopyLabel] = useState('Copy');
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(TEST_CARD_NUMBER);
-      setCopyLabel('Copied');
-    } catch (cause) {
-      console.error(cause);
-      setCopyLabel('Copy failed');
-    }
-  };
-
-  return (
-    <section className="test-card">
-      <p>
-        Test card: <code>{TEST_CARD_NUMBER}</code>{' '}
-        <button onClick={copy}>{copyLabel}</button>
-      </p>
-      <p>Expiry: any future date, e.g. 12/34. CVC: any 3 digits, e.g. 123.</p>
-    </section>
-  );
-};
-
-// The redirect back proves nothing, so show the status the webhook recorded.
+// The URL proves nothing, so show the status saved in the database.
 const PaymentResult = ({ paymentId }: { paymentId: string }) => {
   const [result, setResult] = useState<PaymentResultState>('checking');
   const [round, setRound] = useState(1);
@@ -158,7 +145,6 @@ export const App = () => {
         <>
           {params.has('cancelled') && <p role="status">Payment cancelled.</p>}
           <PayButton />
-          {import.meta.env.DEV && <TestCard />}
         </>
       )}
     </main>
