@@ -5,6 +5,8 @@ type PaymentStatus = 'pending' | 'paid' | 'failed' | 'expired';
 const POLL_INTERVAL_MS = 1000;
 const MAX_POLLS = 15;
 
+const TEST_CARD_NUMBER = '4242 4242 4242 4242';
+
 const STATUS_TEXT: Record<PaymentStatus, string> = {
   pending: 'Waiting for Stripe to confirm the payment…',
   paid: 'Payment received. Thank you!',
@@ -47,6 +49,31 @@ const PayButton = () => {
       </button>
       {error && <p role="alert">{error}</p>}
     </>
+  );
+};
+
+// Stripe's page is another site, so we can't fill its form, only help with pasting.
+const TestCard = () => {
+  const [copyLabel, setCopyLabel] = useState('Copy');
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(TEST_CARD_NUMBER);
+      setCopyLabel('Copied');
+    } catch (cause) {
+      console.error(cause);
+      setCopyLabel('Copy failed');
+    }
+  };
+
+  return (
+    <section className="test-card">
+      <p>
+        Test card: <code>{TEST_CARD_NUMBER}</code>{' '}
+        <button onClick={copy}>{copyLabel}</button>
+      </p>
+      <p>Expiry: any future date, e.g. 12/34. CVC: any 3 digits, e.g. 123.</p>
+    </section>
   );
 };
 
@@ -105,6 +132,7 @@ export const App = () => {
         <>
           {params.has('cancelled') && <p role="status">Payment cancelled.</p>}
           <PayButton />
+          {import.meta.env.DEV && <TestCard />}
         </>
       )}
     </main>
