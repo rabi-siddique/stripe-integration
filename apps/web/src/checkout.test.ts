@@ -3,8 +3,9 @@ import { createCheckout } from './checkout';
 
 type Reply = { status: number; body?: object } | 'no reply';
 
-const paid: Reply = { status: 200, body: { paymentId: 'p1' } };
-const unsettled: Reply = { status: 202, body: { paymentId: 'p1' } };
+const paid: Reply = { status: 200, body: { paymentId: 'p1', status: 'paid' } };
+const unsettled: Reply = { status: 202, body: { paymentId: 'p1', status: 'pending' } };
+const declined: Reply = { status: 402, body: { paymentId: 'p1', status: 'failed' } };
 
 // Each call to the API takes the next reply. `keysSent` lists the keys the API received.
 const setup = (...replies: Reply[]) => {
@@ -60,6 +61,21 @@ describe('keeps the key while the card may have been charged', () => {
     expect(new Set(keysSent)).toEqual(new Set(['key-1']));
   });
 
+  // For example, a hosting platform can answer 402 when a deployment is disabled.
+  it.each<[string, Reply]>([
+    ['402 without a payment', { status: 402, body: { error: 'Disabled' } }],
+    ['200 without a payment', { status: 200, body: {} }],
+    ['200 without a payment id', { status: 200, body: { status: 'paid' } }],
+    ['402 for a paid payment', { status: 402, body: { paymentId: 'p1', status: 'paid' } }],
+  ])('when a lost reply is followed by a %s', async (_case, reply) => {
+    const { openPage, keysSent } = setup('no reply', reply, reply, paid);
+    const { pay } = openPage();
+
+    expect(await pay()).toEqual({ kind: 'unknown' });
+    expect(await pay()).toEqual({ kind: 'accepted', paymentId: 'p1' });
+    expect(new Set(keysSent)).toEqual(new Set(['key-1']));
+  });
+
   it('after giving up and refreshing the page', async () => {
     const { openPage, keysSent } = setup('no reply', 'no reply', 'no reply', paid);
 
@@ -83,7 +99,7 @@ describe('keeps the key while the card may have been charged', () => {
 describe('uses a new key for the next purchase', () => {
   it.each<[string, Reply, string]>([
     ['paid', paid, 'accepted'],
-    ['declined', { status: 402 }, 'declined'],
+    ['declined', declined, 'declined'],
   ])('once the last one was %s', async (_case, reply, kind) => {
     const { openPage, keysSent } = setup(reply, paid);
     const { pay } = openPage();

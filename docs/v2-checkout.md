@@ -18,6 +18,7 @@ The frontend creates the key in [`checkout.ts`](../apps/web/src/checkout.ts) and
 |---|---|
 | New purchase | New |
 | No reply, or any reply except 200 and 402 | **Same**. Even a 404 or 429 says nothing about an earlier attempt that may have charged. |
+| A 200 or 402 whose body isn't from our API, such as a hosting platform's 402 page | **Same**, for the same reason |
 | 202, then the status page sees it paid or failed | New for the next purchase |
 | Card declined, and the user tries again | New, because the old key keeps returning the decline |
 
@@ -62,6 +63,7 @@ With one product and one test card, the user has nothing to choose.
 ## Not covered yet
 
 - **Two tabs:** each creates its own key, so they count as two purchases. This needs order IDs.
+- **An old key can outlive its payment:** after a 202, this happens if the user leaves the status page before the payment settles, or the browser can't save the payment ID. The next Pay then shows the earlier payment's result. It never charges twice.
 - **Same key, different request:** should be rejected once the request has a body.
 - **Keys per user:** keys should be unique per user once there are accounts.
 - **Payments stuck on `pending`:** this happens if the server crashes before charging and nobody retries, or if Stripe never settles an unclear result. A real app would run a job that checks old `pending` payments with Stripe.
