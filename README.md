@@ -20,7 +20,9 @@ Forward Stripe's webhooks to your machine, and copy the `whsec_...` it prints in
 
 ```sh
 stripe login
-stripe listen --forward-to localhost:3000/api/webhooks/stripe
+stripe listen \
+  --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired \
+  --forward-to localhost:3000/api/webhooks/stripe
 ```
 
 In another terminal, run `yarn dev`, then open http://localhost:5173.
