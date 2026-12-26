@@ -22,10 +22,11 @@ const RESULT_TEXT: Record<PaymentResultState, string> = {
 };
 
 const CAN_CHANGE = new Set<PaymentResultState>(['pending', 'unreachable']);
+const IS_FINAL = new Set<PaymentResultState>(['paid', 'failed', 'expired']);
 
 const checkout = createCheckout({
   fetch: window.fetch.bind(window),
-  storage: window.sessionStorage,
+  getStorage: () => window.sessionStorage,
   createKey: () => crypto.randomUUID(),
   sleep: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
 });
@@ -35,7 +36,9 @@ const ERROR_TEXT = {
   unknown:
     'We could not confirm the payment. Press Pay again to check. ' +
     'You will not be charged twice.',
-  rejected: 'Could not start the payment.',
+  cannotStart:
+    'Could not start the payment. ' +
+    'Allow this site to store data in your browser, then try again.',
 };
 
 const PayButton = () => {
@@ -54,7 +57,7 @@ const PayButton = () => {
   const pay = async () => {
     setLoading(true);
     setError('');
-    const result = await checkout();
+    const result = await checkout.pay();
     if (result.kind === 'accepted') {
       window.location.assign(`/?payment=${result.paymentId}`);
       return;
@@ -102,6 +105,7 @@ const PaymentResult = ({ paymentId }: { paymentId: string }) => {
       if (CAN_CHANGE.has(latest) && attempt < MAX_POLLS) {
         timer = window.setTimeout(() => poll(attempt + 1), POLL_INTERVAL_MS);
       } else {
+        if (IS_FINAL.has(latest)) checkout.onSettled(paymentId);
         setResult(latest);
       }
     };
