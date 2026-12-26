@@ -28,12 +28,42 @@ Pay with card `4242 4242 4242 4242`, any future expiry date and any CVC.
 
 ## How it works
 
-1. Pay calls `POST /api/checkout`, which saves a `pending` payment and creates a Stripe session.
-2. The browser goes to Stripe's page, where the user pays.
-3. Stripe calls `POST /api/webhooks/stripe`, which marks the payment `paid`.
-4. The browser returns and shows the status from the database.
+`POST /api/checkout` does not charge anyone. It creates a Stripe checkout page and returns its link. Stripe charges the card when the user pays on that page, then tells the API through a webhook.
 
-The webhook is the source of truth: the user may close the tab before being redirected.
+```mermaid
+sequenceDiagram
+    actor User
+    participant Web
+    participant API
+    participant DB as Postgres
+    participant Stripe
+
+    User->>Web: Click Pay
+    Web->>API: POST /api/checkout
+    API->>DB: Insert pending payment
+    API->>Stripe: Create checkout session
+    Stripe-->>API: Session id and URL
+    API->>DB: Save session id
+    API-->>Web: Checkout URL
+    Web->>Stripe: Redirect to checkout page
+    User->>Stripe: Enter card and pay
+    Note over Stripe: The card is charged here
+    Stripe->>API: POST /api/webhooks/stripe
+    API->>DB: Mark payment paid
+    Stripe-->>Web: Redirect back
+    Web->>API: GET /api/payments/:id (repeats while pending)
+    API-->>Web: Payment status
+```
+
+- **The webhook is the source of truth.** The user may close the tab before being redirected, and the redirect can arrive before the webhook.
+- **If checkout can't start,** the payment is marked `failed` and the API returns a 502.
+
+### Current limits
+
+- Every call to `POST /api/checkout` creates a new payment, so a second tab or a retry creates another one.
+- Cancelling leaves the payment `pending` until Stripe expires the session (24 hours by default).
+
+See also the [database schema](docs/diagrams/db-schema.md).
 
 ## Commands
 
