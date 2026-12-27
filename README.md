@@ -2,6 +2,8 @@
 
 A Pay button that charges a Stripe test card and records the payment in Postgres.
 
+I built this repo to experiment with the ideas in my blog post, [Designing Idempotent APIs: How to Prevent Duplicate Payments](https://rabisiddique.medium.com/designing-idempotent-apis-how-to-prevent-duplicate-payments-39dcfc5309a2). It doesn't implement everything in the post: payload hashes, keys per user, and the reconciliation job are left out.
+
 - `apps/web`: React + Vite
 - `apps/api`: Hono + Drizzle
 
